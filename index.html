@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Tablet နှင့် ဖုန်းများအတွက် Full Screen နှင့် Zoom ပိတ်ခြင်း -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  
+  <!-- Native App ကဲ့သို့ Full Screen ဖြစ်စေရန် -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#ffeaea">
+  
+  <title>Nay N Nay POS</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    body { 
+      -webkit-tap-highlight-color: transparent; 
+      overscroll-behavior-y: none; 
+      user-select: none;
+      -webkit-user-select: none;
+      background-color: #ffeaea;
+      margin: 0;
+      padding: 0;
+      overflow: hidden; 
+    }
+    input, textarea, select {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #fca5a5; border-radius: 20px; }
+    
+    /* မိုဘိုင်းအတွက် အောက်ခြေ Menu Bar နှင့် မကွယ်စေရန် Main Content Padding */
+    .content-area {
+      padding-bottom: 90px;
+    }
+    @media (min-width: 768px) {
+      .content-area {
+        padding-bottom: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, Fragment } = React;
+    
+    // --- Firebase Configuration ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyDoG1aWaNi9QNe0oMeGCEM7BRCaOhnZB_w",
+      authDomain: "naynnay.firebaseapp.com",
+      projectId: "naynnay",
+      storageBucket: "naynnay.firebasestorage.app",
+      messagingSenderId: "558678602864",
+      appId: "1:558678602864:web:f8c6b9f38d4edda08430b5",
+      measurementId: "G-R3SYVK6PS2"
+    };
+
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    const rawAppId = typeof window.__app_id !== 'undefined' ? window.__app_id : null;
+    const APP_ID = (rawAppId && rawAppId !== "null") ? String(rawAppId) : 'nay-n-nay-pos';
+
+    // --- UI Design Constants ---
+    const styles = {
+      neoCard: "bg-[#ffeaea] rounded-2xl shadow-[8px_8px_16px_#d9c7c7,-8px_-8px_16px_#ffffff] border border-white/40",
+      neoInput: "w-full bg-[#ffeaea] rounded-xl shadow-[inset_5px_5px_10px_#d9c7c7,inset_-5px_-5px_10px_#ffffff] p-4 focus:outline-none focus:ring-2 focus:ring-red-300 transition-all text-[#5c3a3a] placeholder-[#b89c9c] font-bold",
+      neoBtn: "bg-[#ffeaea] rounded-xl shadow-[5px_5px_10px_#d9c7c7,-5px_-5px_10px_#ffffff] active:shadow-[inset_5px_5px_10px_#d9c7c7,inset_-5px_-5px_10px_#ffffff] p-3 font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50",
+      neoBtnPrimary: "bg-[#ff6b6b] text-white rounded-xl shadow-[5px_5px_10px_#d9c7c7,-5px_-5px_10px_#ffffff] active:shadow-[inset_5px_5px_10px_#cc5555,inset_-5px_-5px_10px_#ff8282] p-3 font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-[#ff5252]",
+      headerText: "text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-600 to-red-400 drop-shadow-sm",
+    };
+
+    const dict = {
+      my: {
+        system: "စနစ်", purchase: "ဝယ်ယူမှု", sale: "ရောင်းချမှု", 
+        customer: "ဖောက်သည်", expense: "အသုံးစရိတ်", report: "အစီရင်ခံစာ",
+        login: "အကောင့်ဝင်ရန်", signup: "အကောင့်သစ်ဖွင့်ရန်", email: "အီးမေးလ်", password: "စကားဝှက်",
+        guestLogin: "Guest (အကောင့်မပါဘဲ) ဝင်မည်", logout: "ထွက်မည်", langSwitch: "English သို့ပြောင်းရန်",
+        add: "အသစ်ထည့်မည်", save: "သိမ်းမည်", cancel: "မလုပ်တော့ပါ", edit: "ပြင်မည်", delete: "ဖျက်မည်",
+        search: "ရှာဖွေရန်...", name: "အမည်", cost: "အရင်း", price: "ရောင်းဈေး", qty: "အရေအတွက်", 
+        expDate: "သက်တမ်းကုန်ရက်", total: "စုစုပေါင်း", paid: "ငွေချေပြီး", unpaid: "ငွေမချေရသေး",
+        serviceFee: "ဝန်ဆောင်ခ", payAmount: "ပေးချေငွေ", balance: "လက်ကျန်ငွေ",
+        daily: "နေ့စဉ်", weekly: "အပတ်စဉ်", monthly: "လစဉ်", yearly: "နှစ်စဉ်", grandTotal: "စုစုပေါင်း အသားတင်",
+        bestSelling: "အရောင်းရဆုံး ပစ္စည်းများ", inventory: "လက်ကျန် ပစ္စည်းတန်ဖိုး",
+        deductProfit: "အမြတ်ထဲမှ နုတ်မည်",
+      },
+      en: {
+        system: "System", purchase: "Purchase", sale: "Sale", 
+        customer: "Customer", expense: "Expense", report: "Report",
+        login: "Log In", signup: "Sign Up", email: "Email", password: "Password",
+        guestLogin: "Login as Guest", logout: "Log Out", langSwitch: "မြန်မာစာသို့ပြောင်းရန်",
+        add: "Add New", save: "Save", cancel: "Cancel", edit: "Edit", delete: "Delete",
+        search: "Search...", name: "Name", cost: "Cost", price: "Price", qty: "Quantity", 
+        expDate: "Expiry Date", total: "Total", paid: "Paid", unpaid: "Unpaid",
+        serviceFee: "Service Fee", payAmount: "Pay Amount", balance: "Balance",
+        daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", grandTotal: "Grand Total",
+        bestSelling: "Best Selling", inventory: "Inventory Asset",
+        deductProfit: "Deduct from Profit",
+      }
+    };
+
+    // ==========================================
+    // AUTH SCREEN
+    // ==========================================
+    const AuthScreen = ({ t, showAlert }) => {
+      const [isLogin, setIsLogin] = useState(true);
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        try {
+          if (isLogin) await auth.signInWithEmailAndPassword(email, password);
+          else await auth.createUserWithEmailAndPassword(email, password);
+        } catch (error) { 
+          let msg = "အမှားအယွင်းဖြစ်နေပါသည်။";
+          if(error.code === 'auth/invalid-credential') msg = "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားယွင်းနေပါသည်။";
+          if(error.code === 'auth/email-already-in-use') msg = "ဤအီးမေးလ်ဖြင့် အကောင့်ရှိပြီးသားဖြစ်ပါသည်။";
+          showAlert(msg + "\n" + error.message); 
+        }
+        finally { setLoading(false); }
+      };
+
+      return (
+        <div className="bg-[#ffeaea] h-[100dvh] w-full flex items-center justify-center p-4">
+          <div className={`${styles.neoCard} p-8 w-full max-w-md animate-in fade-in zoom-in duration-300`}>
+            <div className="text-center mb-8">
+              <h1 className={styles.headerText}>Nay N Nay<br/>POS</h1>
+              <p className="mt-2 text-sm font-bold opacity-60">{isLogin ? "အကောင့်ဝင်ပါ" : "အကောင့်သစ်ဖွင့်ပါ"}</p>
+            </div>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <input type="email" placeholder={t.email} required className={styles.neoInput} value={email} onChange={e=>setEmail(e.target.value)} />
+              <input type="password" placeholder={t.password} required className={styles.neoInput} value={password} onChange={e=>setPassword(e.target.value)} />
+              <button type="submit" disabled={loading} className={`${styles.neoBtnPrimary} w-full h-14 text-lg`}>
+                {loading ? <i className="fas fa-spinner fa-spin"></i> : (isLogin ? t.login : t.signup)}
+              </button>
+            </form>
+            <div className="mt-6 flex flex-col gap-4 text-center">
+              <button onClick={() => setIsLogin(!isLogin)} className="text-red-500 font-bold hover:underline">
+                {isLogin ? "အကောင့်သစ်ဖွင့်မည် (Sign Up)" : "အကောင့်ရှိပြီးသားဖြစ်သည် (Login)"}
+              </button>
+              <div className="flex items-center gap-2"><hr className="flex-1 border-red-200" /><span className="text-xs opacity-50 font-bold">OR</span><hr className="flex-1 border-red-200" /></div>
+              <button onClick={()=>auth.signInAnonymously()} disabled={loading} className={`${styles.neoBtn} w-full h-12 text-[#5c3a3a]`}>
+                <i className="fas fa-user-secret"></i> {t.guestLogin}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // SYSTEM TAB
+    // ==========================================
+    const SystemTab = ({ user, t, lang, setLang, showAlert }) => (
+      <div className="space-y-6 animate-in fade-in duration-300">
+        <h2 className={styles.headerText}>{t.system}</h2>
+        <div className={`${styles.neoCard} p-6 space-y-6`}>
+          <div className="flex items-center gap-4 border-b border-red-100 pb-4">
+            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center text-red-500 text-2xl font-black shadow-[inset_2px_2px_5px_#d9c7c7]">
+              {user.isAnonymous ? "G" : (user.email ? user.email.charAt(0).toUpperCase() : "U")}
+            </div>
+            <div>
+              <p className="font-black text-lg">{user.isAnonymous ? "Guest Account" : user.email}</p>
+              <p className="text-xs opacity-50 font-bold">User ID: {user.uid}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button onClick={() => setLang(lang === 'my' ? 'en' : 'my')} className={styles.neoBtn}><i className="fas fa-language text-xl"></i> {t.langSwitch}</button>
+            <button onClick={() => auth.signOut().catch(e=>showAlert(e.message))} className={`${styles.neoBtn} text-red-600`}><i className="fas fa-sign-out-alt text-xl"></i> {t.logout}</button>
+          </div>
+        </div>
+      </div>
+    );
+
+    // ==========================================
+    // PURCHASE TAB (INVENTORY)
+    // ==========================================
+    const PurchaseTab = ({ t, products, userId, showAlert, showConfirm }) => {
+      const [search, setSearch] = useState('');
+      const [showForm, setShowForm] = useState(false);
+      const [form, setForm] = useState({ id: null, name: '', cost: '', price: '', qty: '', expDate: '' });
+
+      const sortedProducts = useMemo(() => {
+        return [...products].filter(p => (p.name || '').toLowerCase().includes(search.toLowerCase())).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      }, [products, search]);
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const data = { name: form.name, cost: Number(form.cost), price: Number(form.price), quantity: Number(form.qty), expiredDate: form.expDate };
+          const safeUserId = String(userId);
+          const productsRef = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/products`);
+          if (form.id) await productsRef.doc(String(form.id)).update(data);
+          else await productsRef.add(data);
+          setShowForm(false); setForm({ id: null, name: '', cost: '', price: '', qty: '', expDate: '' });
+          showAlert("အောင်မြင်စွာ သိမ်းဆည်းပြီးပါပြီ။");
+        } catch (err) { showAlert("Data သိမ်းဆည်းရာတွင် အမှားဖြစ်နေပါသည်: \n" + err.message); }
+      };
+
+      const deleteItem = (id) => { 
+        if (!id) return;
+        showConfirm('ဤပစ္စည်းကို စာရင်းမှ ဖယ်ရှားရန် သေချာပါသလား?', async () => {
+          try { await db.collection(`artifacts/${APP_ID}/users/${userId}/products`).doc(String(id)).delete(); showAlert("အောင်မြင်စွာ ဖယ်ရှားပြီးပါပြီ။"); } 
+          catch (err) { showAlert("ဖျက်ရာတွင် အမှားဖြစ်နေပါသည်: \n" + err.message); }
+        });
+      };
+
+      const getRowStyle = (p) => {
+        if (!p.expiredDate) return styles.neoCard;
+        const today = new Date(); const exp = new Date(p.expiredDate);
+        const monthsDiff = (exp.getFullYear() - today.getFullYear()) * 12 + (exp.getMonth() - today.getMonth());
+        const isLowQty = p.quantity < 10; const isExpiring = monthsDiff < 3 && monthsDiff >= 0;
+        if (isLowQty && isExpiring) return "bg-gradient-to-r from-red-200 to-yellow-200 border-red-300";
+        if (isLowQty) return "bg-red-100 border-red-300";
+        if (isExpiring) return "bg-yellow-100 border-yellow-300";
+        return styles.neoCard;
+      };
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <h2 className={styles.headerText}>{t.purchase} (ပစ္စည်းစာရင်း)</h2>
+            <button onClick={() => setShowForm(!showForm)} className={styles.neoBtnPrimary}>{showForm ? t.cancel : <><i className="fas fa-plus text-xl"></i> {t.add}</>}</button>
+          </div>
+          {showForm && (
+            <form onSubmit={handleSubmit} className={`${styles.neoCard} p-6 grid grid-cols-1 md:grid-cols-2 gap-4`}>
+              <input required placeholder={t.name} value={form.name} onChange={e=>setForm({...form, name: e.target.value})} className={styles.neoInput} />
+              <input required type="number" step="any" placeholder={t.cost} value={form.cost} onChange={e=>setForm({...form, cost: e.target.value})} className={styles.neoInput} />
+              <input required type="number" step="any" placeholder={t.price} value={form.price} onChange={e=>setForm({...form, price: e.target.value})} className={styles.neoInput} />
+              <input required type="number" step="any" placeholder={t.qty} value={form.qty} onChange={e=>setForm({...form, qty: e.target.value})} className={styles.neoInput} />
+              <input required type="date" placeholder={t.expDate} value={form.expDate} onChange={e=>setForm({...form, expDate: e.target.value})} className={styles.neoInput} />
+              <div className="md:col-span-2 flex justify-end"><button type="submit" className={styles.neoBtnPrimary}>{t.save}</button></div>
+            </form>
+          )}
+          <div className="relative">
+            <i className="fas fa-search absolute left-4 top-5 text-red-300 text-lg"></i>
+            <input type="text" placeholder={t.search} value={search} onChange={e=>setSearch(e.target.value)} className={`${styles.neoInput} pl-12`} />
+          </div>
+          <div className="grid gap-4">
+            {sortedProducts.length === 0 && <p className="opacity-50 text-center py-8 font-bold">No products found.</p>}
+            {sortedProducts.map(p => (
+              <div key={p.id} className={`${getRowStyle(p)} p-4 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-[5px_5px_10px_#d9c7c7,-5px_-5px_10px_#ffffff] border-opacity-50`}>
+                <div>
+                  <h3 className="font-bold text-lg">{p.name}</h3>
+                  <p className="text-sm opacity-80">{t.cost}: {p.cost} | {t.price}: {p.price} | {t.qty}: <span className="font-bold">{p.quantity}</span> | EXP: {p.expiredDate}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={(e)=> { e.preventDefault(); e.stopPropagation(); setForm({ id: p.id, name: p.name, cost: p.cost, price: p.price, qty: p.quantity, expDate: p.expiredDate }); setShowForm(true); }} className="p-2 bg-white/50 rounded-lg text-blue-600 hover:bg-white"><i className="fas fa-edit text-lg"></i></button>
+                  <button onClick={(e)=>{ e.preventDefault(); e.stopPropagation(); deleteItem(p.id); }} className="p-2 bg-white/50 rounded-lg text-red-600 hover:bg-white"><i className="fas fa-trash-alt text-lg"></i></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // EXPENSE TAB
+    // ==========================================
+    const ExpenseTab = ({ t, expenses, userId, showAlert, showConfirm }) => {
+      const [showForm, setShowForm] = useState(false);
+      const [form, setForm] = useState({ id: null, name: '', amount: '', deductProfit: true });
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const data = { name: form.name, amount: Number(form.amount), deductProfit: form.deductProfit, date: new Date().toISOString() };
+          const safeUserId = String(userId);
+          const expensesRef = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/expenses`);
+          if (form.id) await expensesRef.doc(String(form.id)).update(data);
+          else await expensesRef.add(data);
+          setShowForm(false); setForm({ id: null, name: '', amount: '', deductProfit: true });
+          showAlert("အသုံးစရိတ် သိမ်းဆည်းပြီးပါပြီ။");
+        } catch (err) { showAlert("Data သိမ်းဆည်းရာတွင် အမှားဖြစ်နေပါသည်:\n" + err.message); }
+      };
+
+      const deleteItem = (id) => { 
+        if (!id) return;
+        showConfirm('ဤအသုံးစရိတ်ကို ဖယ်ရှားရန် သေချာပါသလား?', async () => {
+          try { await db.collection(`artifacts/${APP_ID}/users/${userId}/expenses`).doc(String(id)).delete(); showAlert("အောင်မြင်စွာ ဖယ်ရှားပြီးပါပြီ။"); } 
+          catch (err) { showAlert("ဖျက်ရာတွင် အမှားဖြစ်နေပါသည်:\n" + err.message); }
+        });
+      };
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="flex justify-between items-center">
+            <h2 className={styles.headerText}>{t.expense}</h2>
+            <button onClick={() => setShowForm(!showForm)} className={styles.neoBtnPrimary}>{showForm ? t.cancel : <><i className="fas fa-plus text-xl"></i> {t.add}</>}</button>
+          </div>
+          {showForm && (
+            <form onSubmit={handleSubmit} className={`${styles.neoCard} p-6 grid grid-cols-1 md:grid-cols-2 gap-4`}>
+              <input required placeholder={t.name} value={form.name} onChange={e=>setForm({...form, name: e.target.value})} className={styles.neoInput} />
+              <input required type="number" step="any" placeholder="Amount" value={form.amount} onChange={e=>setForm({...form, amount: e.target.value})} className={styles.neoInput} />
+              <label className="flex items-center gap-2 md:col-span-2 text-sm font-bold">
+                <input type="checkbox" checked={form.deductProfit} onChange={e=>setForm({...form, deductProfit: e.target.checked})} className="w-5 h-5 accent-red-500" />
+                {t.deductProfit}
+              </label>
+              <div className="md:col-span-2 flex justify-end"><button type="submit" className={styles.neoBtnPrimary}>{t.save}</button></div>
+            </form>
+          )}
+          <div className="grid gap-4">
+            {expenses.sort((a,b)=>new Date(b.date)-new Date(a.date)).map(e => (
+              <div key={e.id} className={`${styles.neoCard} p-4 flex justify-between items-center`}>
+                <div><h3 className="font-bold text-lg">{e.name}</h3><p className="text-sm opacity-80">Amount: {e.amount} | {e.deductProfit ? 'Deducts Profit' : 'No Deduct'}</p></div>
+                <div className="flex gap-2"><button onClick={(ev)=>{ev.preventDefault(); ev.stopPropagation(); deleteItem(e.id);}} className="p-2 bg-white/50 rounded-lg text-red-600 hover:bg-white"><i className="fas fa-trash-alt text-lg"></i></button></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // REPORT TAB
+    // ==========================================
+    const ReportTab = ({ t, products, sales, expenses }) => {
+      const [filter, setFilter] = useState('daily'); 
+      const filteredData = useMemo(() => {
+        const now = new Date(); let fSales = []; let fExpenses = [];
+        const isSameDay = (d1, d2) => d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
+        const isSameWeek = (d1, d2) => {
+          const oneJan = new Date(d1.getFullYear(),0,1); const w1 = Math.ceil((((d1.getTime() - oneJan.getTime()) / 86400000) + oneJan.getDay()+1)/7);
+          const oneJan2 = new Date(d2.getFullYear(),0,1); const w2 = Math.ceil((((d2.getTime() - oneJan2.getTime()) / 86400000) + oneJan2.getDay()+1)/7);
+          return w1 === w2 && d1.getFullYear() === d2.getFullYear();
+        };
+        const isSameMonth = (d1, d2) => d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth();
+        const isSameYear = (d1, d2) => d1.getFullYear() === d2.getFullYear();
+
+        fSales = sales.filter(s => { const d = new Date(s.date); if(filter==='daily') return isSameDay(d, now); if(filter==='weekly') return isSameWeek(d, now); if(filter==='monthly') return isSameMonth(d, now); if(filter==='yearly') return isSameYear(d, now); return true; });
+        fExpenses = expenses.filter(e => { if(!e.deductProfit) return false; const d = new Date(e.date); if(filter==='daily') return isSameDay(d, now); if(filter==='weekly') return isSameWeek(d, now); if(filter==='monthly') return isSameMonth(d, now); if(filter==='yearly') return isSameYear(d, now); return true; });
+
+        let totalSalePrice = 0; let totalCost = 0; let totalServiceFee = 0; let itemSalesCount = {};
+        fSales.forEach(s => {
+          totalServiceFee += Number(s.serviceFee || 0);
+          s.items.forEach(i => { 
+            totalSalePrice += Math.round(i.price * i.qty); 
+            totalCost += Math.round(i.cost * i.qty); 
+            itemSalesCount[i.productId] = (itemSalesCount[i.productId] || 0) + Number(i.qty); 
+          });
+        });
+        const totalExpense = fExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+        const netProfit = (totalSalePrice - totalCost) + totalServiceFee - totalExpense;
+        const bestSellers = Object.keys(itemSalesCount).map(id => { const p = products.find(x => x.id === id); return { name: p ? p.name : 'Unknown', qty: itemSalesCount[id] }; }).sort((a,b) => b.qty - a.qty).slice(0, 10);
+        return { totalSalePrice: totalSalePrice + totalServiceFee, netProfit, bestSellers, totalExpense };
+      }, [sales, expenses, products, filter]);
+
+      const inventoryAsset = useMemo(() => { 
+        return products.reduce((sum, p) => sum + Math.round(p.cost * p.quantity), 0); 
+      }, [products]);
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <h2 className={styles.headerText}>{t.report}</h2>
+          <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+            {['daily', 'weekly', 'monthly', 'yearly', 'grand'].map(f => (
+              <button key={f} onClick={() => setFilter(f)} className={`${styles.neoBtn} px-6 py-2 whitespace-nowrap ${filter === f ? 'text-red-600 shadow-[inset_4px_4px_8px_#d9c7c7,inset_-4px_-4px_8px_#ffffff]' : ''}`}>{f === 'grand' ? t.grandTotal : t[f]}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className={`${styles.neoCard} p-6 flex flex-col justify-center items-center text-center space-y-4`}>
+              <h3 className="text-xl font-bold opacity-80">Total Sales ({filter})</h3>
+              <p className="text-4xl font-extrabold text-red-500">{filteredData.totalSalePrice.toLocaleString()}</p>
+              <h3 className="text-xl font-bold opacity-80 pt-4 border-t border-red-200 w-full">Net Profit</h3>
+              <p className="text-4xl font-extrabold text-green-500">{filteredData.netProfit.toLocaleString()}</p>
+            </div>
+            <div className={`${styles.neoCard} p-6`}>
+              <h3 className="text-xl font-bold mb-4 border-b border-red-200 pb-2">{t.bestSelling} (Top 10)</h3>
+              <div className="space-y-2">
+                {filteredData.bestSellers.length === 0 && <p className="opacity-50">No data</p>}
+                {filteredData.bestSellers.map((b, i) => (
+                  <div key={i} className="flex justify-between items-center bg-white/30 p-2 rounded-lg">
+                    <span className="font-bold">{i+1}. {b.name}</span><span className="bg-red-100 px-3 py-1 rounded-full text-sm">{Number(b.qty.toFixed(3))} sold</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className={`${styles.neoCard} p-6 md:col-span-2 flex justify-between items-center bg-gradient-to-r from-[#ffeaea] to-red-100`}>
+              <h3 className="text-xl font-bold">{t.inventory}</h3>
+              <p className="text-3xl font-extrabold text-[#5c3a3a]">{inventoryAsset.toLocaleString()}</p>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // SALE TAB
+    // ==========================================
+    const SaleTab = ({ t, products, customersWithData, sales, userId, showAlert, showConfirm }) => {
+      const getLocalDateString = () => {
+        const d = new Date();
+        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        return d.toISOString().split('T')[0];
+      };
+
+      const [cart, setCart] = useState([]);
+      const [selectedProduct, setSelectedProduct] = useState('');
+      const [qty, setQty] = useState('1'); 
+      const [customerId, setCustomerId] = useState('');
+      const [saleDate, setSaleDate] = useState(getLocalDateString());
+      const [serviceFee, setServiceFee] = useState(0);
+      const [payAmountInput, setPayAmountInput] = useState('');
+      
+      const itemsTotal = cart.reduce((sum, item) => sum + Math.round(item.price * item.qty), 0);
+      const grandTotal = itemsTotal + Number(serviceFee || 0);
+      const payAmount = Number(payAmountInput || 0); 
+      const balance = grandTotal - payAmount;
+      const isPaid = balance <= 0 && grandTotal > 0;
+
+      const addToCart = () => {
+        const p = products.find(x => x.id === selectedProduct);
+        if (!p) return;
+        
+        const quantityToAdd = parseFloat(qty);
+        if (isNaN(quantityToAdd) || quantityToAdd <= 0) return showAlert('အရေအတွက် မှန်ကန်စွာ ထည့်ပါ။');
+        if (p.quantity < quantityToAdd) return showAlert('စတော့စာရင်းတွင် ပစ္စည်းအရေအတွက် မလောက်ပါ!');
+        
+        const existing = cart.find(c => c.productId === p.id);
+        if (existing) {
+          if (p.quantity < existing.qty + quantityToAdd) return showAlert('စတော့စာရင်းတွင် ပစ္စည်းအရေအတွက် မလောက်ပါ!');
+          setCart(cart.map(c => c.productId === p.id ? { ...c, qty: c.qty + quantityToAdd } : c));
+        } else {
+          setCart([...cart, { productId: p.id, name: p.name, price: p.price, cost: p.cost, qty: quantityToAdd }]);
+        }
+        setQty('1'); setSelectedProduct('');
+      };
+
+      const removeCart = (idx) => setCart(cart.filter((_, i) => i !== idx));
+
+      const handleCheckout = async () => {
+        if (!saleDate) return showAlert('ကျေးဇူးပြု၍ ရက်စွဲ (Date) ရွေးချယ်ပါ။');
+        if (!customerId) return showAlert('ကျေးဇူးပြု၍ Customer အမည်ကို ရွေးချယ်ပါ။');
+        if (cart.length === 0) return showAlert('ရောင်းချရန် ပစ္စည်းများကို ခြင်းထဲသို့ အရင်ထည့်ပါ။');
+        if (payAmount > grandTotal) return showAlert('ပေးချေငွေသည် စုစုပေါင်းကျသင့်ငွေထက် များနေပါသည်။');
+        
+        try {
+          const selectedDateObj = new Date(saleDate);
+          const now = new Date();
+          selectedDateObj.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
+          const saleDateString = selectedDateObj.toISOString();
+
+          const customerObj = customersWithData.find(c => c.id === customerId);
+          const safeUserId = String(userId);
+
+          const saleData = {
+            customerId: customerId, 
+            customerName: customerObj ? customerObj.name : 'Unknown',
+            date: saleDateString, 
+            items: cart, 
+            itemsTotal: itemsTotal, 
+            serviceFee: Number(serviceFee),
+            grandTotal: grandTotal, 
+            payAmount: payAmount, 
+            balance: balance > 0 ? balance : 0, 
+            status: isPaid ? 'Paid' : 'Unpaid'
+          };
+
+          for (let item of cart) {
+            const p = products.find(x => x.id === item.productId);
+            if (p && p.id) {
+              await db.collection(`artifacts/${APP_ID}/users/${safeUserId}/products`).doc(String(p.id)).update({
+                quantity: Number((p.quantity - item.qty).toFixed(3))
+              });
+            }
+          }
+
+          await db.collection(`artifacts/${APP_ID}/users/${safeUserId}/sales`).add(saleData);
+          setCart([]); setCustomerId(''); setServiceFee(0); setPayAmountInput('');
+          setSaleDate(getLocalDateString()); 
+          showAlert("အောင်မြင်စွာ ရောင်းချပြီးပါပြီ။\nသက်ဆိုင်ရာ Customer ၏ မှတ်တမ်းထဲသို့ တိုက်ရိုက် ရောက်ရှိသွားပါမည်။");
+        } catch (err) { showAlert("ရောင်းချရာတွင် အမှားဖြစ်နေပါသည်: \n" + err.message); }
+      };
+
+      const deleteSale = (sale) => {
+        if (!sale || !sale.id) return;
+        showConfirm('ဤရောင်းချမှုမှတ်တမ်းကို ဖျက်ပြီး ပစ္စည်းအရေအတွက်ကို စာရင်းထဲသို့ ပြန်ပေါင်းထည့်မလား?', async () => {
+          try {
+            const safeUserId = String(userId);
+            for (let item of sale.items) {
+              const p = products.find(x => x.id === item.productId);
+              if (p && p.id) {
+                await db.collection(`artifacts/${APP_ID}/users/${safeUserId}/products`).doc(String(p.id)).update({
+                  quantity: Number((p.quantity + item.qty).toFixed(3))
+                });
+              }
+            }
+            await db.collection(`artifacts/${APP_ID}/users/${safeUserId}/sales`).doc(String(sale.id)).delete();
+            showAlert("ရောင်းချမှုမှတ်တမ်းကို ဖျက်သိမ်းပြီး ပစ္စည်းများကို ပြန်လည်ပေါင်းထည့်ပြီးပါပြီ။");
+          } catch (err) { showAlert("ဖျက်ရာတွင် အမှားဖြစ်နေပါသည်:\n" + err.message); }
+        });
+      };
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <h2 className={styles.headerText}>{t.sale} (ဘေလ်ဖွင့်ရန်)</h2>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 space-y-4">
+              <div className={`${styles.neoCard} p-6 space-y-5`}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold opacity-70 ml-2">ရက်စွဲ (Date) *</label>
+                    <input type="date" value={saleDate} onChange={e=>setSaleDate(e.target.value)} className={styles.neoInput} required />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold opacity-70 ml-2">ဖောက်သည် ရွေးချယ်ရန် *</label>
+                    <select value={customerId} onChange={e=>setCustomerId(e.target.value)} className={styles.neoInput}>
+                      <option value="">-- Customer ရွေးချယ်ပါ --</option>
+                      {customersWithData.map(c => (
+                        <option key={c.id} value={c.id}>{c.name} {c.balance > 0 ? `(${c.balance.toLocaleString()})` : ''}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-red-100"></div>
+
+                <div className="space-y-1">
+                  <label className="text-sm font-bold opacity-70 ml-2">ပစ္စည်း ထည့်သွင်းရန်</label>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex gap-2">
+                      <select value={selectedProduct} onChange={e=>setSelectedProduct(e.target.value)} className={`${styles.neoInput} flex-1`}>
+                        <option value="">-- ပစ္စည်းရွေးပါ --</option>
+                        {products.map(p => <option key={p.id} value={p.id} disabled={p.quantity<=0}>{p.name} (လက်ကျန်: {Number(p.quantity)}) - {p.price}Ks</option>)}
+                      </select>
+                      <input type="number" step="any" min="0.001" value={qty} onChange={e=>setQty(e.target.value)} placeholder="အရေအတွက်" className={`${styles.neoInput} w-24 text-center px-1 font-bold text-red-600`} />
+                      <button onClick={addToCart} className={`${styles.neoBtnPrimary} px-4`}><i className="fas fa-plus text-xl"></i></button>
+                    </div>
+                    {/* Fraction Shortcut Buttons */}
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      <button onClick={()=>setQty('0.5')} className="text-[11px] font-bold bg-white/60 text-red-600 px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 shadow-sm">၁/၂</button>
+                      <button onClick={()=>setQty(String(Number((1/3).toFixed(3))))} className="text-[11px] font-bold bg-white/60 text-red-600 px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 shadow-sm">၁/၃</button>
+                      <button onClick={()=>setQty(String(Number((2/3).toFixed(3))))} className="text-[11px] font-bold bg-white/60 text-red-600 px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 shadow-sm">၂/၃</button>
+                      <button onClick={()=>setQty('0.25')} className="text-[11px] font-bold bg-white/60 text-red-600 px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 shadow-sm">၁/၄</button>
+                      <button onClick={()=>setQty('0.2')} className="text-[11px] font-bold bg-white/60 text-red-600 px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 shadow-sm">၁/၅</button>
+                      <button onClick={()=>setQty('1')} className="text-[11px] font-bold bg-white/60 text-[#5c3a3a] px-3 py-1.5 rounded-lg border border-red-200 hover:bg-white shadow-sm">၁ ခု (အပြည့်)</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="min-h-[180px] bg-white/40 rounded-xl p-4 shadow-[inset_2px_2px_5px_#d9c7c7] border border-white/50">
+                  {cart.length === 0 && <p className="text-center opacity-40 mt-10 text-sm font-bold">ခြင်းထဲတွင် ပစ္စည်းမရှိသေးပါ</p>}
+                  {cart.map((c, i) => (
+                    <div key={i} className="flex justify-between items-center mb-3 border-b border-red-100 pb-2">
+                      <div className="flex flex-col"><span className="font-bold text-[#5c3a3a]">{c.name}</span><span className="text-xs opacity-60">{c.price} x {c.qty}</span></div>
+                      <div className="flex items-center gap-4"><span className="font-bold">{(Math.round(c.price * c.qty)).toLocaleString()}</span><button onClick={()=>removeCart(i)} className="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded-lg shadow-sm"><i className="fas fa-trash-alt"></i></button></div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="bg-gradient-to-br from-[#ffeaea] to-red-50 p-4 rounded-xl shadow-sm border border-red-100 space-y-3 text-sm font-bold">
+                  <div className="flex justify-between items-center opacity-70"><span>ပစ္စည်းတန်ဖိုး စုစုပေါင်း:</span> <span>{itemsTotal.toLocaleString()}</span></div>
+                  <div className="flex justify-between items-center"><span className="opacity-70">{t.serviceFee}:</span><input type="number" step="any" value={serviceFee} onChange={e=>setServiceFee(e.target.value)} placeholder="0" className={`${styles.neoInput} w-32 py-1.5 h-9 text-right font-bold`} /></div>
+                  <div className="flex justify-between items-center text-lg text-red-600 pt-3 border-t border-red-200"><span>ကျသင့်ငွေ စုစုပေါင်း:</span> <span className="text-2xl font-extrabold">{grandTotal.toLocaleString()}</span></div>
+                  <div className="flex justify-between items-center pt-2"><span className="text-green-600">ပေးသွင်းငွေ (Pay Amount):</span><input type="number" step="any" value={payAmountInput} onChange={e=>setPayAmountInput(e.target.value)} placeholder="0" className={`${styles.neoInput} w-32 py-1.5 h-9 text-right font-bold text-green-700 bg-white/70`} /></div>
+                  <div className={`flex justify-between items-center pt-2 text-lg ${isPaid && grandTotal > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                    <span>{isPaid && grandTotal > 0 ? 'ငွေချေမှု အခြေအနေ:' : 'အကြွေးကျန် (Balance):'}</span> <span>{isPaid && grandTotal > 0 ? t.paid : balance.toLocaleString()}</span>
+                  </div>
+                </div>
+
+                <button onClick={handleCheckout} className={`${styles.neoBtnPrimary} w-full h-14 text-lg`}>{t.save} / ရောင်းချမည်</button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-4">
+              <h3 className="font-bold text-xl flex items-center gap-2 px-2 text-[#5c3a3a]"><i className="fas fa-file-invoice-dollar text-red-500"></i> မှတ်တမ်းများ (နောက်ဆုံးရောင်းချမှုများ)</h3>
+              <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-2 custom-scrollbar">
+                {sales.length === 0 && <p className="opacity-50 text-center py-8 font-bold">မှတ်တမ်းမရှိသေးပါ။</p>}
+                {sales.sort((a,b) => new Date(b.date) - new Date(a.date)).slice(0, 15).map(s => {
+                  return (
+                    <div key={s.id} className={`${styles.neoCard} p-4 border-l-4 ${s.status === 'Paid' ? 'border-l-green-400' : 'border-l-red-400'}`}>
+                      <div className="flex justify-between items-start border-b border-red-100 pb-2 mb-2">
+                        <div>
+                          <span className="font-extrabold text-[#5c3a3a] text-lg block">{s.customerName || 'Unknown'}</span>
+                          <span className="text-xs opacity-60 text-blue-800 font-bold bg-blue-50 px-2 py-0.5 rounded-md mt-1 inline-block"><i className="fas fa-calendar-day mr-1"></i>{new Date(s.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                        </div>
+                        <span className={`px-2 py-1 text-xs rounded-md font-bold shadow-sm ${s.status === 'Paid' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{s.status}</span>
+                      </div>
+                      <div className="text-sm opacity-80 mb-3 space-y-1">
+                        {s.items.map((i, idx) => (
+                          <div key={idx} className="flex justify-between"><span>{i.name} <span className="text-[10px] bg-white px-1 rounded text-red-600 font-bold">x{i.qty}</span></span></div>
+                        ))}
+                      </div>
+                      <div className="mt-2 pt-2 border-t border-red-100 flex justify-between items-end">
+                        <div className="flex flex-col">
+                          <span className="text-xs font-bold opacity-60">Total: {s.grandTotal.toLocaleString()}</span>
+                          {s.balance > 0 && <span className="text-xs font-bold text-red-500">Bal: {s.balance.toLocaleString()}</span>}
+                        </div>
+                        <button onClick={(e)=>{ e.preventDefault(); e.stopPropagation(); deleteSale(s); }} className="text-red-500 hover:text-red-700 bg-white/60 p-1.5 rounded-lg shadow-sm"><i className="fas fa-trash-alt"></i></button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // CUSTOMER TAB (With Fixes)
+    // ==========================================
+    const CustomerTab = ({ t, customersWithData, sales, userId, showAlert, showConfirm }) => {
+      const [activeView, setActiveView] = useState('list'); 
+      const [search, setSearch] = useState('');
+      const [sortOrder, setSortOrder] = useState('alpha'); 
+      const [form, setForm] = useState({ id: null, name: '', age: '', gender: 'Male', phone1: '', diagnosis: '' });
+      const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+      const [payAmountInput, setPayAmountInput] = useState('');
+
+      const sortedCustomers = useMemo(() => {
+        let res = [...customersWithData].filter(c => (c.name || '').toLowerCase().includes(search.toLowerCase()));
+        if (sortOrder === 'alpha') res.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        else res.sort((a, b) => b.balance - a.balance); 
+        return res;
+      }, [customersWithData, search, sortOrder]);
+
+      const openForm = (c = null) => {
+        if (c) setForm({ id: c.id, name: c.name, age: c.age || '', gender: c.gender || 'Male', phone1: c.phone1 || '', diagnosis: c.diagnosis || '' });
+        else setForm({ id: null, name: '', age: '', gender: 'Male', phone1: '', diagnosis: '' });
+        setActiveView('form');
+      };
+
+      const openDetail = (id) => {
+        setSelectedCustomerId(id);
+        setPayAmountInput('');
+        setActiveView('detail');
+      };
+
+      const handleSaveCustomer = async (e) => {
+        e.preventDefault();
+        try {
+          const safeUserId = String(userId);
+          const { id, ...customerData } = form;
+          const customersRef = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/customers`);
+          if (id) { await customersRef.doc(String(id)).update(customerData); showAlert("ပြင်ဆင်ပြီးပါပြီ။"); } 
+          else { await customersRef.add(customerData); showAlert("အသစ်သိမ်းဆည်းပြီးပါပြီ။"); }
+          setActiveView('list');
+        } catch (err) { showAlert("အမှားဖြစ်နေပါသည်:\n" + err.message); }
+      };
+
+      const handleDeleteCustomer = (id) => {
+        if (!id) return;
+        showConfirm('ဖယ်ရှားရန် သေချာပါသလား?', async () => {
+          try { await db.collection(`artifacts/${APP_ID}/users/${userId}/customers`).doc(String(id)).delete(); showAlert("ဖယ်ရှားပြီးပါပြီ။"); setActiveView('list'); } 
+          catch (err) { showAlert(err.message); }
+        });
+      };
+
+      const handleIndividualPayment = (customerId, totalUnpaidBalance) => {
+        const payment = Number(payAmountInput);
+        if (!payment || payment <= 0) return showAlert("ငွေပမာဏ မှန်ကန်စွာ ထည့်ပါ။");
+        if (payment > totalUnpaidBalance) return showAlert(`လက်ကျန်အကြွေး (${totalUnpaidBalance.toLocaleString()}) ထက် များနေပါသည်။`);
+
+        showConfirm(`${payment.toLocaleString()} ကျပ် ငွေချေရန် သေချာပါသလား?`, async () => {
+          try {
+            const safeUserId = String(userId);
+            let amountLeftToDistribute = payment;
+            const unpaidSales = sales.filter(s => s.customerId === customerId && s.status === 'Unpaid' && Number(s.balance) > 0).sort((a, b) => new Date(a.date) - new Date(b.date)); 
+            const salesRef = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/sales`);
+
+            for (let s of unpaidSales) {
+              if (amountLeftToDistribute <= 0) break; 
+              let currentSaleBalance = Number(s.balance);
+              let currentPaidAmount = Number(s.payAmount || 0);
+              if (amountLeftToDistribute >= currentSaleBalance) {
+                amountLeftToDistribute -= currentSaleBalance;
+                await salesRef.doc(String(s.id)).update({ balance: 0, payAmount: currentPaidAmount + currentSaleBalance, status: 'Paid' });
+              } else {
+                await salesRef.doc(String(s.id)).update({ balance: currentSaleBalance - amountLeftToDistribute, payAmount: currentPaidAmount + amountLeftToDistribute });
+                amountLeftToDistribute = 0; 
+              }
+            }
+            setPayAmountInput(''); showAlert("ငွေချေမှု အောင်မြင်ပါသည်။");
+          } catch (err) { showAlert(err.message); }
+        });
+      };
+
+      if (activeView === 'form') {
+        return (
+          <div className="space-y-6 animate-in fade-in zoom-in duration-300">
+            <div className="flex items-center gap-4">
+              <button onClick={() => setActiveView('list')} className={`${styles.neoBtn} !p-2 rounded-full`}><i className="fas fa-arrow-left text-xl"></i></button>
+              <h2 className={styles.headerText}>{form.id ? 'ဖောက်သည် အချက်အလက် ပြင်ဆင်ရန်' : 'ဖောက်သည် အသစ်ထည့်ရန်'}</h2>
+            </div>
+            
+            <form onSubmit={handleSaveCustomer} className={`${styles.neoCard} p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-6 relative`}>
+              <div className="space-y-2"><label className="text-sm font-bold opacity-70 ml-2">အမည် *</label><input required placeholder="အမည်" value={form.name} onChange={e=>setForm({...form, name: e.target.value})} className={styles.neoInput} /></div>
+              <div className="space-y-2"><label className="text-sm font-bold opacity-70 ml-2">ဖုန်းနံပါတ်</label><input placeholder="09xxxxxxxxx" value={form.phone1} onChange={e=>setForm({...form, phone1: e.target.value})} className={styles.neoInput} /></div>
+              <div className="space-y-2"><label className="text-sm font-bold opacity-70 ml-2">အသက်</label><input type="number" placeholder="အသက်" value={form.age} onChange={e=>setForm({...form, age: e.target.value})} className={styles.neoInput} /></div>
+              <div className="space-y-2"><label className="text-sm font-bold opacity-70 ml-2">ကျား / မ</label><select value={form.gender} onChange={e=>setForm({...form, gender: e.target.value})} className={styles.neoInput}><option>Male</option><option>Female</option></select></div>
+              <div className="md:col-span-2 space-y-2"><label className="text-sm font-bold opacity-70 ml-2">ရောဂါ / မှတ်ချက်</label><textarea placeholder="မှတ်ချက်များ ရေးသားရန်..." value={form.diagnosis} onChange={e=>setForm({...form, diagnosis: e.target.value})} className={`${styles.neoInput} h-28`} /></div>
+              
+              {/* === THE FIX: Added margin bottom to the buttons container === */}
+              <div className="md:col-span-2 flex flex-col md:flex-row gap-4 mt-8 mb-24 md:mb-4">
+                <button type="button" onClick={() => setActiveView('list')} className={`${styles.neoBtn} flex-1 text-gray-500 py-4 text-lg`}>{t.cancel}</button>
+                <button type="submit" className={`${styles.neoBtnPrimary} flex-1 py-4 text-lg`}>{t.save}</button>
+              </div>
+            </form>
+          </div>
+        );
+      }
+
+      if (activeView === 'detail' && selectedCustomerId) {
+        const customer = customersWithData.find(c => c.id === selectedCustomerId);
+        if (!customer) { setActiveView('list'); return null; }
+        const customerSales = customer.custSales.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        return (
+          <div className="space-y-6 animate-in slide-in-from-right-8 duration-300">
+            <div className="flex items-center gap-4">
+              <button onClick={() => setActiveView('list')} className={`${styles.neoBtn} !p-2 rounded-full`}><i className="fas fa-arrow-left text-xl"></i></button>
+              <h2 className={styles.headerText}>ဖောက်သည် အသေးစိတ်မှတ်တမ်း</h2>
+            </div>
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              <div className="xl:col-span-5 space-y-6">
+                <div className={`${styles.neoCard} p-6 flex flex-col items-center text-center relative overflow-hidden`}>
+                  <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDeleteCustomer(customer.id); }} className="absolute top-4 right-4 text-red-400 hover:text-red-600 bg-white/60 p-2 rounded-full shadow-sm"><i className="fas fa-trash-alt"></i></button>
+                  <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); openForm(customer); }} className="absolute top-4 right-14 text-blue-500 hover:text-blue-700 bg-white/60 p-2 rounded-full shadow-sm"><i className="fas fa-edit"></i></button>
+                  <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center text-red-500 mb-4 shadow-[inset_2px_2px_5px_#d9c7c7]"><i className="fas fa-user text-4xl"></i></div>
+                  <h3 className="text-2xl font-bold text-[#5c3a3a] mb-1">{customer.name}</h3>
+                  <p className="text-sm font-bold opacity-60 mb-4 bg-red-50 px-3 py-1 rounded-full">{customer.gender} {customer.age && `| ${customer.age} နှစ်`}</p>
+                  <div className="w-full text-left space-y-3 mt-2 border-t border-red-100 pt-4">
+                    <div className="flex items-start gap-3"><i className="fas fa-phone text-red-400 mt-1 flex-shrink-0"></i><p className="text-sm font-medium opacity-80">{customer.phone1 || 'ဖုန်းနံပါတ် မရှိပါ'}</p></div>
+                    {customer.diagnosis && <div className="flex items-start gap-3"><i className="fas fa-file-alt text-red-400 mt-1 flex-shrink-0"></i><p className="text-sm font-medium opacity-80">{customer.diagnosis}</p></div>}
+                  </div>
+                </div>
+
+                <div className={`${styles.neoCard} p-6 text-center space-y-4`}>
+                  <div className="grid grid-cols-2 gap-4 border-b border-red-100 pb-4">
+                    <div className="bg-white/40 p-3 rounded-xl shadow-[inset_1px_1px_3px_rgba(0,0,0,0.05)]"><i className="fas fa-chart-line text-green-500 text-xl mx-auto mb-1"></i><p className="text-[10px] font-bold opacity-70 uppercase">စုစုပေါင်း ဝယ်ယူထားမှု</p><p className="text-lg font-extrabold text-[#5c3a3a]">{customer.totalSpent.toLocaleString()}</p></div>
+                    <div className="bg-white/40 p-3 rounded-xl shadow-[inset_1px_1px_3px_rgba(0,0,0,0.05)]"><i className="fas fa-shopping-bag text-blue-500 text-xl mx-auto mb-1"></i><p className="text-[10px] font-bold opacity-70 uppercase">ဝယ်ယူမှု အကြိမ်ရေ</p><p className="text-lg font-extrabold text-[#5c3a3a]">{customer.custSales.length} ကြိမ်</p></div>
+                  </div>
+                  <div className="pt-2">
+                    <p className="text-sm font-bold opacity-70 mb-1"><i className="fas fa-wallet"></i> လက်ရှိ အကြွေးကျန်</p>
+                    <p className={`text-4xl font-extrabold mb-4 drop-shadow-sm ${customer.balance > 0 ? 'text-red-600' : 'text-green-600'}`}>{customer.balance.toLocaleString()}</p>
+                    {customer.balance > 0 ? (
+                      <div className="space-y-4 bg-gradient-to-br from-red-50 to-[#ffeaea] p-5 rounded-xl border border-red-100 shadow-[inset_2px_2px_6px_#d9c7c7]">
+                        <p className="text-sm font-bold text-[#5c3a3a] flex items-center justify-center gap-2"><i className="fas fa-credit-card text-green-600 text-lg"></i> ငွေချေရန် ပမာဏ</p>
+                        <input type="number" step="any" value={payAmountInput} onChange={e => setPayAmountInput(e.target.value)} placeholder="0" className={`${styles.neoInput} text-center font-bold text-xl h-14 text-green-700 bg-white/70`} />
+                        <button onClick={() => handleIndividualPayment(customer.id, customer.balance)} className={`${styles.neoBtnPrimary} w-full h-14 text-lg bg-green-500 hover:bg-green-600`}>ငွေချေမည် (Pay)</button>
+                      </div>
+                    ) : (
+                      <div className="bg-green-100 text-green-700 font-bold p-4 rounded-xl shadow-[inset_1px_1px_3px_rgba(0,0,0,0.1)] flex flex-col items-center gap-2"><i className="fas fa-check text-3xl"></i><span>အကြွေးကင်းရှင်းပါသည်</span></div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="xl:col-span-7">
+                <div className={`${styles.neoCard} p-6 h-full flex flex-col bg-[#ffeaea]/50`}>
+                  <div className="flex justify-between items-center border-b border-red-200 pb-4 mb-4"><h3 className="text-xl font-bold flex items-center gap-2 text-[#5c3a3a]"><i className="fas fa-shopping-cart text-red-500"></i> ဝယ်ယူမှု မှတ်တမ်းများ</h3></div>
+                  <div className="flex-1 space-y-5 overflow-y-auto pr-2 custom-scrollbar" style={{maxHeight: 'calc(100vh - 200px)'}}>
+                    {customerSales.length === 0 && <div className="flex flex-col items-center justify-center h-40 opacity-40"><i className="fas fa-shopping-cart text-5xl mb-2"></i><p className="font-bold">မှတ်တမ်းမရှိသေးပါ။</p></div>}
+                    {customerSales.map((s, index) => (
+                      <div key={s.id} className="bg-white/60 p-5 rounded-2xl shadow-sm border border-white hover:shadow-md transition-all">
+                        <div className="flex justify-between items-center mb-4 pb-3 border-b border-red-100">
+                          <div className="flex items-center gap-2 text-sm font-bold opacity-80"><span className="bg-red-100 text-red-600 px-2 py-0.5 rounded-md mr-1">#{customerSales.length - index}</span><i className="fas fa-calendar-alt text-red-400"></i><span className="text-blue-800 bg-blue-50 px-1 rounded">{new Date(s.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+                          <span className={`px-3 py-1.5 text-[11px] uppercase tracking-wider rounded-full font-extrabold shadow-[inset_1px_1px_2px_rgba(0,0,0,0.1)] ${s.status === 'Paid' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{s.status === 'Paid' ? 'ငွေချေပြီး' : 'အကြွေး'}</span>
+                        </div>
+                        <div className="space-y-2 mb-4">
+                          {s.items.map((i, idx) => (
+                            <div key={idx} className="flex justify-between items-center font-bold text-[#5c3a3a] text-sm"><span className="flex items-center gap-2"><span className="w-1.5 h-1.5 bg-red-300 rounded-full block"></span>{i.name} <span className="text-xs font-normal opacity-70 bg-white px-2 py-0.5 rounded-md shadow-sm border border-black/5 text-red-600 font-bold">x{i.qty}</span></span><span>{(Math.round(i.price * i.qty)).toLocaleString()}</span></div>
+                          ))}
+                        </div>
+                        <div className="bg-[#ffeaea]/40 rounded-xl p-4 border border-red-50">
+                          <div className="grid grid-cols-2 gap-6 text-sm">
+                            <div className="space-y-2"><div className="flex justify-between opacity-70 font-medium"><span>ပစ္စည်းတန်ဖိုး:</span><span>{s.itemsTotal.toLocaleString()}</span></div><div className="flex justify-between opacity-70 font-medium"><span>ဝန်ဆောင်ခ:</span><span>{s.serviceFee || 0}</span></div><div className="flex justify-between font-bold text-[#5c3a3a] pt-2 border-t border-black/5 mt-1"><span>စုစုပေါင်း:</span><span>{s.grandTotal.toLocaleString()}</span></div></div>
+                            <div className="space-y-2 border-l border-red-100 pl-6"><div className="flex justify-between font-bold text-green-600"><span>ပေးချေပြီး:</span><span>{s.payAmount ? s.payAmount.toLocaleString() : 0}</span></div><div className={`flex justify-between font-extrabold pt-2 border-t border-black/5 mt-1 ${s.balance > 0 ? 'text-red-500 text-lg' : 'text-gray-400'}`}><span>အကြွေးကျန်:</span><span>{s.balance.toLocaleString()}</span></div></div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <h2 className={styles.headerText}>ဖောက်သည်စာရင်း (Customers)</h2>
+            <button onClick={() => openForm()} className={styles.neoBtnPrimary}><i className="fas fa-plus text-xl"></i> Customer အသစ်ထည့်ရန်</button>
+          </div>
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="relative flex-1">
+              <i className="fas fa-search absolute left-4 top-5 text-red-300 text-lg"></i>
+              <input type="text" placeholder="အမည်ဖြင့် ရှာဖွေရန်..." value={search} onChange={e=>setSearch(e.target.value)} className={`${styles.neoInput} pl-12`} />
+            </div>
+            <select value={sortOrder} onChange={e=>setSortOrder(e.target.value)} className={`${styles.neoInput} md:w-48 font-bold`}>
+              <option value="alpha">A-Z စီရန်</option>
+              <option value="balance">အကြွေးအများဆုံး</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {sortedCustomers.length === 0 && <p className="col-span-full text-center py-12 opacity-50 font-bold">ဖောက်သည်စာရင်း မရှိသေးပါ။</p>}
+            {sortedCustomers.map(c => (
+              <div key={c.id} className={`${styles.neoCard} p-6 flex flex-col justify-between hover:-translate-y-1 transition-transform duration-200 cursor-pointer group bg-gradient-to-br from-[#ffeaea] to-white/30`} onClick={() => openDetail(c.id)}>
+                <div className="flex justify-between items-start mb-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 bg-white rounded-full flex items-center justify-center text-red-500 font-extrabold text-xl shadow-[inset_2px_2px_5px_#d9c7c7]">{c.name.charAt(0).toUpperCase()}</div>
+                    <div><h3 className="font-extrabold text-lg text-[#5c3a3a] leading-tight mb-1">{c.name}</h3><p className="text-xs font-bold opacity-60 flex items-center gap-1 bg-white/50 px-2 py-0.5 rounded w-fit"><i className="fas fa-phone text-[10px]"></i> {c.phone1 || '-'}</p></div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); openForm(c); }} className="p-2 bg-white/60 rounded-lg text-blue-600 hover:bg-white shadow-sm transition-all"><i className="fas fa-edit"></i></button>
+                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDeleteCustomer(c.id); }} className="p-2 bg-white/60 rounded-lg text-red-600 hover:bg-white shadow-sm transition-all"><i className="fas fa-trash-alt"></i></button>
+                  </div>
+                </div>
+                <div className="pt-4 mt-2 border-t border-red-100 flex items-end justify-between">
+                  <div><p className="text-[11px] font-extrabold opacity-50 uppercase tracking-wider mb-1">လက်ကျန်ငွေ</p><p className={`text-2xl font-black drop-shadow-sm ${c.balance > 0 ? 'text-red-500' : 'text-green-500'}`}>{c.balance > 0 ? c.balance.toLocaleString() : '0'}</p></div>
+                  <div className="text-right flex flex-col items-end gap-1"><span className="text-[11px] font-bold opacity-70 bg-white px-2 py-1 rounded-lg shadow-sm border border-black/5"><i className="fas fa-chart-line text-green-500 mr-1"></i>{c.totalSpent.toLocaleString()}</span><span className="text-[11px] font-bold opacity-70 bg-white px-2 py-1 rounded-lg shadow-sm border border-black/5"><i className="fas fa-shopping-bag text-blue-500 mr-1"></i>{c.custSales.length} ကြိမ်</span></div>
+                </div>
+                <div className="mt-5"><button onClick={(e) => { e.preventDefault(); e.stopPropagation(); openDetail(c.id); }} className={`${styles.neoBtn} w-full text-sm font-extrabold text-[#5c3a3a] bg-white/40 hover:bg-white`}><i className="fas fa-eye text-red-400"></i> မှတ်တမ်းကြည့်မည် / ငွေချေမည်</button></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // MAIN APP COMPONENT
+    // ==========================================
+    const App = () => {
+      const [user, setUser] = useState(null);
+      const [lang, setLang] = useState('my');
+      const [currentTab, setCurrentTab] = useState('customer');
+      const [initLoading, setInitLoading] = useState(true);
+      const t = dict[lang];
+
+      const [dialog, setDialog] = useState({ isOpen: false, type: 'alert', message: '', onConfirm: null, isProcessing: false });
+
+      const showAlert = (message) => setDialog({ isOpen: true, type: 'alert', message, onConfirm: null, isProcessing: false });
+      const showConfirm = (message, onConfirm) => setDialog({ isOpen: true, type: 'confirm', message, onConfirm, isProcessing: false });
+      const closeDialog = () => setDialog(prev => ({ ...prev, isOpen: false }));
+
+      const [products, setProducts] = useState([]);
+      const [sales, setSales] = useState([]);
+      const [customers, setCustomers] = useState([]);
+      const [expenses, setExpenses] = useState([]);
+
+      useEffect(() => {
+        const unsubscribe = auth.onAuthStateChanged((u) => {
+          setUser(u);
+          setInitLoading(false);
+          if(u && currentTab === 'system') setCurrentTab('customer');
+        });
+        return () => unsubscribe();
+      }, []);
+
+      useEffect(() => {
+        if (!user || !APP_ID) return;
+        
+        const safeUserId = String(user.uid);
+        
+        const unSubP = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/products`).onSnapshot(snap => setProducts(snap.docs.map(d => ({...d.data(), id: d.id}))));
+        const unSubS = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/sales`).onSnapshot(snap => setSales(snap.docs.map(d => ({...d.data(), id: d.id}))));
+        const unSubC = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/customers`).onSnapshot(snap => setCustomers(snap.docs.map(d => ({...d.data(), id: d.id}))));
+        const unSubE = db.collection(`artifacts/${APP_ID}/users/${safeUserId}/expenses`).onSnapshot(snap => setExpenses(snap.docs.map(d => ({...d.data(), id: d.id}))));
+
+        return () => { unSubP(); unSubS(); unSubC(); unSubE(); };
+      }, [user]);
+
+      const customersWithData = useMemo(() => {
+        return customers.map(c => {
+          const custSales = sales.filter(s => s.customerId === c.id);
+          const balance = custSales.reduce((sum, s) => sum + (Number(s.balance) || 0), 0);
+          const totalSpent = custSales.reduce((sum, s) => sum + (Number(s.grandTotal) || 0), 0);
+          return { ...c, balance, totalSpent, custSales };
+        });
+      }, [customers, sales]);
+
+      if (initLoading) return <div className="h-screen w-full flex items-center justify-center bg-[#ffeaea] font-bold text-red-400">Loading...</div>;
+
+      return (
+        <Fragment>
+          {!user ? (
+            <AuthScreen t={t} showAlert={showAlert} />
+          ) : (
+            // Full Screen App Layout
+            <div className="flex flex-col md:flex-row h-[100dvh] w-full text-[#5c3a3a] font-sans overflow-hidden">
+              
+              {/* Tablet/Desktop Sidebar Menu (Hide on Mobile) */}
+              <nav className="hidden md:flex flex-col w-56 lg:w-64 h-full bg-[#ffeaea] z-40 border-r border-white/50 shadow-[4px_0_16px_#d9c7c7] p-4 lg:p-6 overflow-y-auto custom-scrollbar">
+                <div className="mb-8 mt-4 text-center">
+                  <h1 className={styles.headerText}>Nay N Nay<br/>POS</h1>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {[
+                    { id: 'customer', icon: "fas fa-users", label: t.customer },
+                    { id: 'sale', icon: "fas fa-shopping-cart", label: t.sale },
+                    { id: 'purchase', icon: "fas fa-home", label: t.purchase },
+                    { id: 'expense', icon: "fas fa-file-invoice-dollar", label: t.expense },
+                    { id: 'report', icon: "fas fa-chart-pie", label: t.report },
+                    { id: 'system', icon: "fas fa-cog", label: t.system },
+                  ].map(item => (
+                    <button
+                      key={item.id}
+                      onClick={() => setCurrentTab(item.id)}
+                      className={`flex items-center gap-3 lg:gap-4 p-3 lg:p-4 rounded-xl transition-all ${
+                        currentTab === item.id 
+                          ? 'shadow-[inset_5px_5px_10px_#d9c7c7,inset_-5px_-5px_10px_#ffffff] text-red-600 bg-white/10' 
+                          : 'text-[#8a6b6b] hover:text-red-500 hover:bg-white/30'
+                      }`}
+                    >
+                      <i className={`${item.icon} text-lg lg:text-xl w-6 text-center`}></i>
+                      <span className="text-sm font-bold">{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </nav>
+
+              {/* Main Content Area (Scrollable) with padding fix */}
+              <main className="flex-1 h-full overflow-y-auto custom-scrollbar relative bg-[#ffeaea] content-area">
+                <div className="p-4 md:p-6 lg:p-8 w-full max-w-full mx-auto h-full">
+                  {currentTab === 'system' && <SystemTab user={user} t={t} lang={lang} setLang={setLang} showAlert={showAlert} />}
+                  {currentTab === 'purchase' && <PurchaseTab t={t} products={products} userId={user.uid} showAlert={showAlert} showConfirm={showConfirm} />}
+                  {currentTab === 'sale' && <SaleTab t={t} products={products} customersWithData={customersWithData} sales={sales} userId={user.uid} showAlert={showAlert} showConfirm={showConfirm} />}
+                  {currentTab === 'customer' && <CustomerTab t={t} customersWithData={customersWithData} sales={sales} userId={user.uid} showAlert={showAlert} showConfirm={showConfirm} />}
+                  {currentTab === 'expense' && <ExpenseTab t={t} expenses={expenses} userId={user.uid} showAlert={showAlert} showConfirm={showConfirm} />}
+                  {currentTab === 'report' && <ReportTab t={t} products={products} sales={sales} expenses={expenses} />}
+                </div>
+              </main>
+
+              {/* Mobile Bottom Menu (Hide on Tablet/Desktop) */}
+              <nav className="md:hidden fixed bottom-0 left-0 w-full h-[70px] bg-[#ffeaea] z-50 flex justify-around p-2 border-t border-white/50 shadow-[0_-4px_16px_rgba(217,199,199,0.5)]" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+                {[
+                  { id: 'customer', icon: "fas fa-users", label: t.customer },
+                  { id: 'sale', icon: "fas fa-shopping-cart", label: t.sale },
+                  { id: 'purchase', icon: "fas fa-home", label: t.purchase },
+                  { id: 'expense', icon: "fas fa-file-invoice-dollar", label: t.expense },
+                  { id: 'report', icon: "fas fa-chart-pie", label: t.report },
+                  { id: 'system', icon: "fas fa-cog", label: t.system },
+                ].map(item => (
+                  <button
+                    key={item.id}
+                    onClick={() => setCurrentTab(item.id)}
+                    className={`flex flex-col items-center justify-center gap-1 p-2 flex-1 rounded-xl transition-all ${
+                      currentTab === item.id 
+                        ? 'shadow-[inset_3px_3px_6px_#d9c7c7,inset_-3px_-3px_6px_#ffffff] text-red-600 bg-white/10' 
+                        : 'text-[#8a6b6b]'
+                    }`}
+                  >
+                    <i className={`${item.icon} text-lg mb-0.5`}></i>
+                    <span className="text-[9px] font-bold leading-none">{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+
+            </div>
+          )}
+
+          {/* Global Dialog Modal */}
+          {dialog.isOpen && (
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+              <div className={`${styles.neoCard} p-6 max-w-sm w-full relative flex flex-col items-center text-center`}>
+                <i className={`fas ${dialog.type === 'confirm' ? 'fa-exclamation-triangle text-yellow-500' : 'fa-exclamation-circle text-red-500'} text-5xl mb-4`}></i>
+                <h3 className="text-xl font-bold mb-2 text-[#5c3a3a]">
+                  {dialog.type === 'confirm' ? 'သေချာပါသလား?' : 'အသိပေးချက်'}
+                </h3>
+                <p className="mb-8 opacity-80 text-sm whitespace-pre-wrap">{dialog.message}</p>
+                <div className="flex gap-4 w-full">
+                  {dialog.type === 'confirm' && (
+                    <button disabled={dialog.isProcessing} onClick={closeDialog} className={`${styles.neoBtn} flex-1 text-gray-600`}>
+                      မလုပ်တော့ပါ
+                    </button>
+                  )}
+                  <button
+                    disabled={dialog.isProcessing}
+                    onClick={async () => {
+                      if (dialog.type === 'confirm' && dialog.onConfirm) {
+                        setDialog(prev => ({ ...prev, isProcessing: true }));
+                        try { await dialog.onConfirm(); } catch (e) { setDialog(prev => ({ ...prev, isProcessing: false })); }
+                      } else { closeDialog(); }
+                    }}
+                    className={`${styles.neoBtnPrimary} flex-1 flex justify-center items-center gap-2`}
+                  >
+                    {dialog.isProcessing && <i className="fas fa-spinner fa-spin"></i>}
+                    {dialog.isProcessing ? 'ခဏစောင့်ပါ...' : (dialog.type === 'confirm' ? 'သေချာပါတယ်' : 'အိုကေ')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Fragment>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+
+
